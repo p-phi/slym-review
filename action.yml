@@ -1,0 +1,132 @@
+name: SlyM Review
+description: Comment /ai-review on a PR and get a review from a SlyM bundle.
+author: p-phi
+branding:
+  icon: message-square
+  color: purple
+
+inputs:
+  endpoint:
+    description: OpenAI-compatible chat-completions URL
+    required: true
+  model:
+    description: Model name
+    required: true
+  api-key:
+    description: API key (pass a secret)
+    required: true
+  bundle:
+    description: Path to the SlyM bundle (in the repo)
+    required: false
+    default: .slym/bundles/weary-reviewer
+  prompt:
+    description: The prompt passed to the bundle
+    required: false
+    default: Review with attitude
+  pr-number:
+    description: The PR number to review
+    required: true
+  slym-version:
+    description: SlyM release tag to install (or 'latest')
+    required: false
+    default: latest
+  github-token:
+    description: Token used to post the review comment
+    required: true
+
+outputs:
+  review:
+    description: The review body that was posted
+    value: ${{ steps.review.outputs.body }}
+  reviewer:
+    description: Which bundle reviewed the diff (repo or default)
+    value: ${{ steps.review.outputs.reviewer }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install slym (native, pinned, verified)
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TAG: ${{ inputs.slym-version }}
+      run: |
+        set -euo pipefail
+        [[ "$TAG" == "latest" ]] && TAG=$(gh release view --repo p-phi/SlyM --json tagName -q .tagName)
+        mkdir -p "$RUNNER_TEMP/slym"
+        gh release download "$TAG" --repo p-phi/SlyM \
+          --pattern 'slym.sh' --pattern 'slym-show.sh' --dir "$RUNNER_TEMP/slym"
+        gh release view "$TAG" --repo p-phi/SlyM --json assets \
+          -q '.assets[] | select(.name=="slym.sh" or .name=="slym-show.sh")
+              | "\(.digest | sub("^sha256:";""))  \(.name)"' \
+          | (cd "$RUNNER_TEMP/slym" && sha256sum -c -)
+        mkdir -p "$HOME/.local/bin"
+        for f in slym.sh slym-show.sh; do
+          chmod +x "$RUNNER_TEMP/slym/$f"
+          mv "$RUNNER_TEMP/slym/$f" "$HOME/.local/bin/${f%.sh}"
+        done
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Review the diff
+      id: review
+      shell: bash
+      env:
+        SLYM_ENDPOINT: ${{ inputs.endpoint }}
+        SLYM_MODEL: ${{ inputs.model }}
+        SLYM_API_KEY: ${{ inputs.api-key }}
+        REPO_BUNDLE: ${{ inputs.bundle }}
+        PROMPT: ${{ inputs.prompt }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+
+        # three cases, each explicit:
+        if [[ -f "$REPO_BUNDLE/SKILL.md" ]]; then
+          BUNDLE="$REPO_BUNDLE"
+          REVIEWER="the repo's reviewer ($REPO_BUNDLE)"
+          echo "using repo bundle: $REPO_BUNDLE"
+        elif [[ -f "$GITHUB_ACTION_PATH/bundles/review/SKILL.md" ]]; then
+          BUNDLE="$GITHUB_ACTION_PATH/bundles/review"
+          REVIEWER="the action's default reviewer"
+          echo "::warning::bundle not found at '$REPO_BUNDLE'; using the action's default reviewer"
+        else
+          echo "error: no bundle found (repo: '$REPO_BUNDLE', action: '$GITHUB_ACTION_PATH/bundles/review')" >&2
+          echo "       add a bundle (a directory with SKILL.md) or set the 'bundle' input." >&2
+          exit 1
+        fi
+
+        gh pr diff "$PR_NUMBER" > pr_diff.txt
+        cat pr_diff.txt \
+          | slym "$BUNDLE" --run "$PROMPT" \
+          | tee trace.jsonl \
+          | slym-show --last > review.md
+
+        echo "body<<EOF" >> "$GITHUB_OUTPUT"
+        cat review.md >> "$GITHUB_OUTPUT"
+        echo "EOF" >> "$GITHUB_OUTPUT"
+        echo "reviewer=$REVIEWER" >> "$GITHUB_OUTPUT"
+
+    - name: Post the review comment
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        REVIEWER: ${{ steps.review.outputs.reviewer }}
+      run: |
+        set -euo pipefail
+        gh pr comment "$PR_NUMBER" \
+          --body "## SlyM Review
+        _(reviewed by ${REVIEWER})_
+
+        $(cat review.md)
+
+        ---
+        <sub>Trace attached as an artifact.</sub>"
+
+    - name: Upload the trace
+      uses: actions/upload-artifact@v4
+      with:
+        name: slym-trace-pr-${{ inputs.pr-number }}
+        path: trace.jsonl
+        retention-days: 30
