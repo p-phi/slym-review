@@ -1,7 +1,16 @@
-# .github/workflows/self-test.yml (in the action's repo)
+name: Test Review
+
+permissions:
+  contents: write
+  pull-requests: write
+
 on: { pull_request: {} }
 jobs:
   test:
+    if: |
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/ai-review') &&
+      contains(fromJson('["p-phi"]'), github.event.comment.user.login)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
