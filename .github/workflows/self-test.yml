@@ -1,0 +1,17 @@
+# .github/workflows/self-test.yml (in the action's repo)
+on: { pull_request: {} }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: actionlint .github/workflows/*.yml
+      - run: bash -n slym-issue-coder.sh
+      - uses: ./
+        with:
+          endpoint: ${{ secrets.OPENAI_ENDPOINT }}
+          model: ${{ vars.OPENAI_MODEL }}
+          api-key: ${{ secrets.OPENAI_API_KEY }}
+          pr-number: ${{ github.event.pull_request.number }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
