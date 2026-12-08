@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: p-phi/slym-review@my-branch   # ← the branch under test
+      - uses: p-phi/slym-review@test   # ← the branch under test
         with:
           endpoint: ${{ secrets.OPENAI_ENDPOINT }}
           model: ${{ vars.OPENAI_MODEL }}
