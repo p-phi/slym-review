@@ -10,7 +10,7 @@ jobs:
   test:
     if: |
       github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/ai-review')
+      startsWith(github.event.comment.body, '/ai-review') &&
       contains(fromJson('["p-phi"]'), github.event.comment.user.login)
     runs-on: ubuntu-latest
     steps:
