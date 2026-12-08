@@ -41,10 +41,10 @@ Then comment `/ai-review` on any PR.
 
 ## The bundle
 
-The reviewer is a bundle in your repo—by default `.slym/bundles/weary-reviewer/`:
+The reviewer is a bundle in your repo—by default `.bundles/review`:
 
 ```
-.slym/bundles/weary-reviewer/
+.bundles/review
   SKILL.md        # the persona and the review policy (prose)
   schemas/        # (optional) tool declarations
   tools/          # (optional) the scripts the tools run
