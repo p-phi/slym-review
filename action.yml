@@ -18,7 +18,7 @@ inputs:
   bundle:
     description: Path to the SlyM bundle (in the repo)
     required: false
-    default: .slym/bundles/weary-reviewer
+    default: .bundles/review
   prompt:
     description: The prompt passed to the bundle
     required: false
